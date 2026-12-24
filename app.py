@@ -7,7 +7,7 @@ from datetime import datetime
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = "senha_super_secreta" 
-app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://admin:admin@127.0.0.1:3307/flask-crud"
+app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://admin:admin@127.0.0.1:3307/diet-crud"
 
 login_manager = LoginManager()
 db.init_app(app)
@@ -58,9 +58,9 @@ def register():
         
     return jsonify({"message": "Dados inválidos"}), 400
 
-@app.route("/inserir", methods=["POST"])
+@app.route("/insert_snack", methods=["POST"])
 @login_required
-def inserir_refeição():
+def insert_snack():
     data = request.get_json(silent=True) or {}
     name = data.get("name")
     description = data.get("description")
@@ -89,4 +89,22 @@ def inserir_refeição():
 
     return jsonify({"message": "Refeição cadastrada com sucesso", "id": diet.id}), 201
 
+@app.router("/edit_snack", methods = ["GET"])
+@login_required
+def edit_snack():
+    data = request.get_json(silent=True) or {}
+    user = User.query.get(user_id)
+    diet = Diet.query.gt(diet_id)
+    
+    if user_id != current_user.id or current_user.role =="user":
+        return jsonify("Apenas o paciente ou seu nutricionista podem alterar uma refereição")
+    
+    if user:
+        diet.name = data.get("name", diet.name)
+        diet.description = data.get("description", diet.description)
+        diet.date = data.get("date", diet.date)
+        diet.in_diete = data.get("ind_diet", diet.in_diet)
+        db.session.commit()
+        
+        return jsonify({"message": "Refeição atualizada com sucesso"})
     
