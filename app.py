@@ -1,9 +1,10 @@
-from models.user import User, Diet
+from models.models import User, Diet
 from database import db
 from flask import Flask, request, jsonify
 from flask_login import LoginManager, login_user, current_user, logout_user, login_required
 import bcrypt
-from datetime import datetime
+from datetime import datetime, timezone
+from sqlalchemy.exc import IntegrityError
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = "senha_super_secreta" 
@@ -53,7 +54,12 @@ def register():
         hashed_password = bcrypt.hashpw(str.encode(password), bcrypt.gensalt())
         user = User(username=username, email=email, password= hashed_password, role="user")
         db.session.add(user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"message": "Usuário ou email já cadastrados"}), 409
+        
         return jsonify({"message": "Usuario cadastrado com sucesso"}), 201
         
     return jsonify({"message": "Dados inválidos"}), 400
@@ -66,6 +72,9 @@ def insert_snack():
     description = data.get("description")
     date = data.get("date")
     in_diet = data.get("in_diet", True)
+    
+    if not isinstance(in_diet, bool):
+        return jsonify({"message": "in_diet deve ser true ou false"}), 400 
 
     if not name or not description:
         return jsonify({"message": "Nome e descrição são obrigatórios"}), 400
@@ -89,22 +98,52 @@ def insert_snack():
 
     return jsonify({"message": "Refeição cadastrada com sucesso", "id": diet.id}), 201
 
-@app.router("/edit_snack", methods = ["GET"])
+@app.route("/edit_snack/<int:diet_id>", methods = ["PUT"])
 @login_required
-def edit_snack():
+def edit_snack(diet_id):
     data = request.get_json(silent=True) or {}
-    user = User.query.get(user_id)
-    diet = Diet.query.gt(diet_id)
+    diet = Diet.query.get(diet_id)
     
-    if user_id != current_user.id or current_user.role =="user":
-        return jsonify("Apenas o paciente ou seu nutricionista podem alterar uma refereição")
+    if not diet:
+        return jsonify({"message": "Refeição não encontrada"}), 404
+
+    if diet.user_id != current_user.id and current_user.role != "admin":
+        return jsonify({"message": "Você não pode alterar essa refeição"}), 403
+
+    if "in_diet" in data and not isinstance(data["in_diet"], bool):
+        return jsonify({"message": "in_diet deve ser true ou false"}), 400
+
+    if "date" in data:
+        try:
+            diet.date = datetime.fromisoformat(data["date"].replace("Z", "+00:00"))
+        except (AttributeError, ValueError):
+            return jsonify({"message": "Data inválida"}), 400
+
+    diet.name = data.get("name", diet.name)
+    diet.description = data.get("description", diet.description)
+    diet.in_diet = data.get("in_diet", diet.in_diet)
+    db.session.commit()
+
+    return jsonify({"message": "Refeição atualizada com sucesso"})
+
+@app.route("/delete_snack/<int:diet_id>", methods = ["DELETE"])
+@login_required
+def delete_snack(diet_id):
+    diet = Diet.query.get(diet_id)
     
-    if user:
-        diet.name = data.get("name", diet.name)
-        diet.description = data.get("description", diet.description)
-        diet.date = data.get("date", diet.date)
-        diet.in_diete = data.get("ind_diet", diet.in_diet)
-        db.session.commit()
-        
-        return jsonify({"message": "Refeição atualizada com sucesso"})
+    if not diet:
+        return({"message": "Refeição não encontrada"}),404
     
+    
+    if diet.user_id !=  current_user_id and currente_user.role != "admin":
+        return jsonify({"message": "Não é possível deletar informações de outro usuário se não for admin"}), 403
+    
+
+    db.session.delete(diet)
+    db.session.commit()
+    
+    return(f"Refeição {diet.name} com id {diet_id} não encontrada")
+
+
+if __name__ == "__main__":
+    app.run(debug=True)     
