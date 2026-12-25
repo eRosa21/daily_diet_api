@@ -145,5 +145,15 @@ def delete_snack(diet_id):
     return(f"Refeição {diet.name} com id {diet_id} não encontrada")
 
 
+@app.route("/diet/<int:diet_id>", methods= ["GET"])
+@login_required
+def ler_snack(diet_id):
+    diet = Diet.query.get(diet_id)
+    
+    if diet:
+        return jsonify({"Receita":diet.name})
+    
+    return jsonify({"message": "Refeição não encontrada"}),404
+
 if __name__ == "__main__":
     app.run(debug=True)     
