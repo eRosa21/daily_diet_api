@@ -145,7 +145,7 @@ def delete_snack(diet_id):
     return(f"Refeição {diet.name} com id {diet_id} não encontrada")
 
 
-@app.route("/diet/<int:diet_id>", methods= ["GET"])
+@app.route("/specific_snack/<int:diet_id>", methods= ["GET"])
 @login_required
 def ler_snack(diet_id):
     diet = Diet.query.get(diet_id)
@@ -155,5 +155,23 @@ def ler_snack(diet_id):
     
     return jsonify({"message": "Refeição não encontrada"}),404
 
+@app.route("/list_snacks", methods=["GET"])
+@login_required
+def list_snacks():
+    diets = Diet.query.filter_by(user_id=current_user.id).order_by(Diet.date.desc()).all()
+
+    return jsonify([
+        {
+            "id": diet.id,
+            "name": diet.name,
+            "description": diet.description,
+            "date": diet.date.isoformat(),
+            "in_diet": diet.in_diet
+        }
+        for diet in diets
+    ])
+    
+    
+    
 if __name__ == "__main__":
     app.run(debug=True)     
